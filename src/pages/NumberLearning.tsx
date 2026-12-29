@@ -60,8 +60,8 @@ export function NumberLearning() {
       }
     >
       <div className="mx-auto flex h-full w-full max-w-2xl flex-col items-center justify-between py-1">
-        {/* 顶部数字快速条 */}
-        <div className="flex w-full justify-center gap-1.5 overflow-x-auto py-1">
+        {/* 顶部数字快速条：10 个数字一屏等分展示，避免裁切与横向滚动条 */}
+        <div className="grid w-full grid-cols-10 gap-0.5 px-1 py-1 sm:gap-1.5">
           {NUMBER_LESSONS.map((item) => (
             <button
               key={item.id}
@@ -70,9 +70,9 @@ export function NumberLearning() {
                 audioService.playEffect('click');
                 setCurrentId(item.id);
               }}
-              className={`h-9 min-w-[34px] rounded-full text-sm font-extrabold transition ${
+              className={`flex h-9 min-w-0 items-center justify-center rounded-full text-xs font-extrabold transition sm:h-10 sm:text-sm ${
                 item.id === currentId
-                  ? 'bg-[#FFBC91] text-[#4F3A2B] scale-110 shadow-sm'
+                  ? 'relative z-10 bg-[#FFBC91] text-[#4F3A2B] scale-110 shadow-sm'
                   : 'bg-white/75 text-[#8B7361]'
               }`}
             >
@@ -144,20 +144,20 @@ export function NumberLearning() {
                 type="button"
                 whileTap={{ scale: 0.93 }}
                 onClick={playZhSentence}
-                className="flex min-h-[60px] flex-1 items-center justify-center gap-2 rounded-2xl bg-[#FFE28A] px-4 py-3 text-lg font-extrabold text-[#4F3A2B] shadow-sm border-b-4 border-[#ECC55C]"
+                className="flex min-h-[60px] flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-2xl bg-[#FFE28A] px-4 py-3 text-lg font-extrabold text-[#4F3A2B] shadow-sm border-b-4 border-[#ECC55C]"
               >
-                <Volume2 className="h-6 w-6" />
-                <span>听中文</span>
+                <Volume2 className="h-6 w-6 shrink-0" />
+                <span>中文</span>
               </motion.button>
 
               <motion.button
                 type="button"
                 whileTap={{ scale: 0.93 }}
                 onClick={playEnSentence}
-                className="flex min-h-[60px] flex-1 items-center justify-center gap-2 rounded-2xl bg-[#A8D8F0] px-4 py-3 text-lg font-extrabold text-[#2A536B] shadow-sm border-b-4 border-[#7EC1E3]"
+                className="flex min-h-[60px] flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-2xl bg-[#A8D8F0] px-4 py-3 text-lg font-extrabold text-[#2A536B] shadow-sm border-b-4 border-[#7EC1E3]"
               >
-                <Volume2 className="h-6 w-6" />
-                <span>Listen English</span>
+                <Volume2 className="h-6 w-6 shrink-0" />
+                <span>English</span>
               </motion.button>
             </div>
           </motion.div>
