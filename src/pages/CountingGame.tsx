@@ -1,0 +1,197 @@
+import { useCallback, useEffect, useState } from 'react';
+import { motion } from 'motion/react';
+import { RotateCcw } from 'lucide-react';
+import { GardenLayout } from '../components/GardenLayout';
+import { BearGuide, GardenObjectIcon } from '../components/GardenIllustrations';
+import { Celebration } from '../components/Celebration';
+import { getLessonById, NUMBER_LESSONS } from '../data/numbers';
+import { audioService } from '../services/audioService';
+import { useAppStore } from '../stores/useAppStore';
+
+function pickRandomTarget(max: number, exclude?: number): number {
+  const pool: number[] = [];
+  for (let i = 1; i <= max; i++) {
+    if (i !== exclude) pool.push(i);
+  }
+  return pool[Math.floor(Math.random() * pool.length)] ?? 1;
+}
+
+export function CountingGame() {
+  const difficultyMax = useAppStore((s) => s.settings.difficultyMax);
+  const preferredLanguage = useAppStore((s) => s.settings.preferredLanguage);
+  const recordCounting = useAppStore((s) => s.recordCounting);
+
+  const [targetNum, setTargetNum] = useState<number>(() =>
+    pickRandomTarget(difficultyMax)
+  );
+  // 记录每个物体被点击的顺序（null 表示未数过，防止重复点击同一物体）
+  const [countedOrder, setCountedOrder] = useState<(number | null)[]>(() =>
+    Array(targetNum).fill(null)
+  );
+  const [currentCount, setCurrentCount] = useState(0);
+  const [finished, setFinished] = useState(false);
+
+  const lesson = getLessonById(targetNum);
+
+  const startRound = useCallback(
+    (nextNum?: number) => {
+      const chosen = nextNum ?? pickRandomTarget(difficultyMax, targetNum);
+      setTargetNum(chosen);
+      setCountedOrder(Array(chosen).fill(null));
+      setCurrentCount(0);
+      setFinished(false);
+    },
+    [difficultyMax, targetNum]
+  );
+
+  useEffect(() => {
+    const l = getLessonById(targetNum);
+    if (preferredLanguage === 'en-US') {
+      audioService.playVoice(`Let's count the ${l.object.nameEnPlural}!`, 'en-US');
+    } else {
+      audioService.playVoice(`${l.object.nameZh}出来玩啦，我们一起数一数吧！`, 'zh-CN');
+    }
+  }, [targetNum, preferredLanguage]);
+
+  const handleTapItem = (idx: number) => {
+    if (finished) return;
+
+    // 如果已经数过，轻轻晃动提示，不再增加计数（确保一一对应）
+    if (countedOrder[idx] !== null) {
+      audioService.playEffect('click');
+      return;
+    }
+
+    const nextCount = currentCount + 1;
+    const nextOrder = [...countedOrder];
+    nextOrder[idx] = nextCount;
+
+    setCountedOrder(nextOrder);
+    setCurrentCount(nextCount);
+    audioService.playEffect('pop');
+
+    const countLesson = NUMBER_LESSONS[nextCount - 1];
+    if (preferredLanguage === 'en-US') {
+      audioService.playVoice(countLesson.en, 'en-US', countLesson.enAudio);
+    } else {
+      audioService.playVoice(countLesson.zh, 'zh-CN', countLesson.zhAudio);
+    }
+
+    if (nextCount === targetNum) {
+      setFinished(true);
+      recordCounting(targetNum);
+      setTimeout(() => {
+        audioService.playEffect('celebrate');
+        if (preferredLanguage === 'en-US') {
+          audioService.playVoice(`Great job! ${lesson.enPhrase}!`, 'en-US');
+        } else {
+          audioService.playVoice(
+            `太棒了！一共有${lesson.zh}${lesson.object.unitZh}${lesson.object.nameZh}！`,
+            'zh-CN'
+          );
+        }
+      }, 600);
+    }
+  };
+
+  return (
+    <GardenLayout
+      title="快乐数数"
+      rightSlot={
+        <div className="rounded-full bg-white/90 px-4 py-1.5 text-base font-extrabold text-[#4F3A2B] shadow-sm border border-[#EADBC8]">
+          已数 {currentCount} / {targetNum}
+        </div>
+      }
+    >
+      <Celebration show={finished} />
+
+      <div className="mx-auto flex h-full w-full max-w-2xl flex-col items-center justify-between py-2">
+        {/* 小熊引导提示 */}
+        <div className="flex items-center gap-3 rounded-3xl bg-white/90 px-5 py-2.5 shadow-sm border-2 border-[#EFE2CE]">
+          <BearGuide mood={finished ? 'clap' : 'idle'} size={64} />
+          <div className="text-left">
+            <p className="text-lg font-extrabold text-[#4F3A2B] sm:text-xl">
+              {finished
+                ? `太棒了！一共有 ${targetNum} ${lesson.object.unitZh}${lesson.object.nameZh}！`
+                : `点一点${lesson.object.nameZh}，看看有几个？`}
+            </p>
+            <p className="text-xs font-bold text-[#8A705D] sm:text-sm">
+              {finished ? lesson.enPhrase : `Tap each ${lesson.object.nameEnSingular} to count!`}
+            </p>
+          </div>
+        </div>
+
+        {/* 安全不重叠的数数舞台 */}
+        <div className="flex w-full flex-1 items-center justify-center">
+          <div className="flex max-w-xl flex-wrap items-center justify-center gap-4 sm:gap-6 rounded-[2.5rem] bg-[#E8F6E3]/80 p-6 shadow-inner border-4 border-white/80">
+            {countedOrder.map((badgeNum, idx) => {
+              const isCounted = badgeNum !== null;
+              return (
+                <motion.button
+                  key={`${targetNum}-${idx}`}
+                  type="button"
+                  whileTap={{ scale: 0.85 }}
+                  animate={
+                    isCounted
+                      ? { y: [0, -14, -4], scale: 1.05 }
+                      : { y: [0, -3, 0] }
+                  }
+                  transition={
+                    isCounted
+                      ? { duration: 0.4 }
+                      : { repeat: Infinity, duration: 2.2, delay: idx * 0.15 }
+                  }
+                  onClick={() => handleTapItem(idx)}
+                  className={`relative flex items-center justify-center rounded-3xl p-2 transition ${
+                    targetNum <= 5
+                      ? 'h-24 w-24 sm:h-28 sm:w-28'
+                      : 'h-[74px] w-[74px] sm:h-22 sm:w-22'
+                  } ${
+                    isCounted
+                      ? 'bg-white/90 shadow-md ring-4 ring-[#FFE28A]'
+                      : 'bg-white/45 hover:bg-white/70'
+                  }`}
+                >
+                  <GardenObjectIcon type={lesson.object.type} />
+                  {isCounted && (
+                    <motion.span
+                      initial={{ scale: 0, y: 10 }}
+                      animate={{ scale: 1, y: 0 }}
+                      className="absolute -top-3 -right-2 flex h-9 w-9 items-center justify-center rounded-full bg-[#FF8A65] text-lg font-black text-white shadow-md border-2 border-white"
+                    >
+                      {badgeNum}
+                    </motion.span>
+                  )}
+                </motion.button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* 底部操作区 */}
+        <div className="flex h-20 items-center justify-center">
+          {finished ? (
+            <motion.button
+              type="button"
+              initial={{ scale: 0.8, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              whileTap={{ scale: 0.93 }}
+              onClick={() => {
+                audioService.playEffect('click');
+                startRound();
+              }}
+              className="flex min-h-[64px] items-center gap-2 rounded-full bg-[#FFE28A] px-10 py-3 text-xl font-extrabold text-[#4F3A2B] shadow-md border-b-4 border-[#E8C050]"
+            >
+              <RotateCcw className="h-6 w-6" />
+              <span>再数一组！</span>
+            </motion.button>
+          ) : (
+            <p className="text-base font-bold text-[#8A705D]">
+              小提示：每只{lesson.object.nameZh}点一次哦～
+            </p>
+          )}
+        </div>
+      </div>
+    </GardenLayout>
+  );
+}
