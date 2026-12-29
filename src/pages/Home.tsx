@@ -77,7 +77,7 @@ export function Home() {
           <BearGuide mood={bearMood} size={118} onClick={handleBearTap} />
           <div className="mt-1 rounded-3xl bg-white/90 px-5 py-2 shadow-sm border-2 border-[#F1E2CE]">
             <h1 className="text-2xl font-extrabold text-[#4F3A2B] sm:text-3xl">
-              Number Garden · 数字花园
+              {preferredLanguage === 'en-US' ? 'Number Garden' : '数字花园'}
             </h1>
             <p className="text-sm font-semibold text-[#8A705D] sm:text-base">
               点一点小熊，开始认识 1～10 吧！
