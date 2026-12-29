@@ -23,5 +23,6 @@ dist-ssr
 *.sln
 *.sw?
 
-# WorkBuddy session media metadata
+# WorkBuddy session data
+.workbuddy/
 *.miora
