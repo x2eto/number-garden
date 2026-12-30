@@ -2,7 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { RotateCcw } from 'lucide-react';
 import { GardenLayout } from '../components/GardenLayout';
-import { BearGuide, GardenObjectIcon } from '../components/GardenIllustrations';
+import { GardenObjectIcon } from '../components/GardenIllustrations';
+import { BearTipCard } from '../components/BearTipCard';
 import { Celebration } from '../components/Celebration';
 import { getLessonById } from '../data/numbers';
 import {
@@ -43,12 +44,12 @@ export function CountingGame() {
     ? bilingual(
         preferredLanguage,
         `太棒了！一共有 ${targetNum} ${lesson.object.unitZh}${lesson.object.nameZh}！`,
-        `Great job! ${lesson.enPhrase}!`
+        `Yay! ${lesson.enPhrase}!`
       )
     : bilingual(
         preferredLanguage,
-        `点一点${lesson.object.nameZh}，看看有几个？`,
-        `Tap each ${lesson.object.nameEnSingular} to count!`
+        `数一数有几${lesson.object.unitZh}${lesson.object.nameZh}？`,
+        `Count the ${lesson.object.nameEnPlural}!`
       );
 
   const timersRef = useRef<number[]>([]);
@@ -144,17 +145,12 @@ export function CountingGame() {
 
       <div className="mx-auto flex h-full w-full max-w-2xl flex-col items-center justify-between py-2">
         {/* 小熊引导提示 */}
-        <div className="flex items-center gap-3 rounded-3xl bg-white/90 px-5 py-2.5 shadow-sm border-2 border-[#EFE2CE]">
-          <BearGuide mood={finished ? 'clap' : 'idle'} size={64} />
-          <div className="text-left">
-            <p className="text-lg font-extrabold text-[#4F3A2B] sm:text-xl">
-              {guide.main}
-            </p>
-            <p className="text-xs font-bold text-[#8A705D] sm:text-sm">
-              {guide.sub}
-            </p>
-          </div>
-        </div>
+        <BearTipCard
+          mood={finished ? 'clap' : 'idle'}
+          iconSize={64}
+          main={guide.main}
+          sub={guide.sub}
+        />
 
         {/* 安全不重叠的数数舞台 */}
         <div className="relative flex w-full flex-1 items-center justify-center">

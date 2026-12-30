@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import { RotateCcw } from 'lucide-react';
 import { GardenLayout } from '../components/GardenLayout';
-import { BearGuide, GardenObjectIcon } from '../components/GardenIllustrations';
+import { GardenObjectIcon } from '../components/GardenIllustrations';
+import { BearTipCard } from '../components/BearTipCard';
 import { Celebration } from '../components/Celebration';
 import { getLessonById } from '../data/numbers';
 import { puzzleDoneLine, puzzlePromptLine } from '../data/voiceLines';
@@ -34,12 +35,12 @@ export function NumberPuzzle() {
     ? bilingual(
         preferredLanguage,
         `拼出来啦！是数字 ${targetNum}（${lesson.zhPhrase}）`,
-        `Yay! Number ${lesson.en}! ${lesson.enPhrase}!`
+        `Yay! ${lesson.enPhrase}!`
       )
     : bilingual(
         preferredLanguage,
-        `点一点下面的碎片，拼出数字 ${targetNum} 吧！`,
-        `Tap the pieces to build number ${lesson.en}!`
+        `点一点碎片，拼出数字 ${targetNum} 吧！`,
+        `Tap the pieces to make ${lesson.en}!`
       );
 
   const celebrateTimerRef = useRef<number | null>(null);
@@ -104,17 +105,12 @@ export function NumberPuzzle() {
       <Celebration show={completed} />
 
       <div className="mx-auto flex h-full w-full max-w-2xl flex-col items-center justify-between py-2">
-        <div className="flex items-center gap-3 rounded-3xl bg-white/90 px-5 py-2.5 shadow-sm border-2 border-[#EFE2CE]">
-          <BearGuide mood={completed ? 'clap' : 'happy'} size={62} />
-          <div className="text-left">
-            <p className="text-lg font-extrabold text-[#4F3A2B] sm:text-xl">
-              {guide.main}
-            </p>
-            <p className="text-xs font-bold text-[#8A705D] sm:text-sm">
-              {guide.sub}
-            </p>
-          </div>
-        </div>
+        <BearTipCard
+          mood={completed ? 'clap' : 'happy'}
+          iconSize={62}
+          main={guide.main}
+          sub={guide.sub}
+        />
 
         {/* 拼图目标轮廓框 */}
         <div className="relative flex h-56 w-56 sm:h-64 sm:w-64 items-center justify-center rounded-[2.5rem] bg-white/85 shadow-md border-4 border-dashed border-[#D9C4AE]">

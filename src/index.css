@@ -24,6 +24,9 @@
     background-color: var(--color-cream);
     color: var(--color-cocoa);
     font-family: 'PingFang SC', 'Hiragino Maru Gothic ProN', 'Nunito', 'Quicksand', 'Microsoft YaHei', sans-serif;
+    /* 防止移动端浏览器/WebView 因系统字体大小或横屏自动放大字号导致文案折行 */
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
     /* 儿童防误触全局保护 */
     user-select: none;
     -webkit-user-select: none;

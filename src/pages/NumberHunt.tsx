@@ -3,6 +3,7 @@ import { motion } from 'motion/react';
 import { Volume2 } from 'lucide-react';
 import { GardenLayout } from '../components/GardenLayout';
 import { BearGuide, type BearMood } from '../components/GardenIllustrations';
+import { BearTipCard } from '../components/BearTipCard';
 import { Celebration } from '../components/Celebration';
 import { getLessonById } from '../data/numbers';
 import { huntLine } from '../data/voiceLines';
@@ -59,14 +60,14 @@ export function NumberHunt() {
     if (status === 'wrong') {
       return bilingual(
         preferredLanguage,
-        '我们再听一次吧，找找看！',
-        `Let's listen again! Find number ${targetLesson.en}.`
+        `我们再听一次吧，找找看！`,
+        `Find number ${targetLesson.en} again!`
       );
     }
     return bilingual(
       preferredLanguage,
       `宝宝，请找到数字 ${round.target}！`,
-      `Baby, can you find number ${targetLesson.en}?`
+      `Can you find number ${targetLesson.en}?`
     );
   })();
 
@@ -158,23 +159,15 @@ export function NumberHunt() {
             size={112}
             onClick={() => speakPrompt(round.target)}
           />
-          <motion.button
-            type="button"
-            whileTap={{ scale: 0.94 }}
+          <BearTipCard
+            icon={<Volume2 className="h-7 w-7 text-[#FF8A65]" />}
+            main={hint.main}
+            sub={hint.sub}
             onClick={() => {
               audioService.playEffect('click');
               speakPrompt(round.target);
             }}
-            className="flex items-center gap-2.5 rounded-3xl bg-white/95 px-6 py-3.5 text-left text-[#4F3A2B] shadow-md border-2 border-[#EFE2CE]"
-          >
-            <Volume2 className="h-7 w-7 shrink-0 text-[#FF8A65]" />
-            <span className="flex flex-col">
-              <span className="text-xl font-extrabold leading-snug">{hint.main}</span>
-              <span className="text-xs font-bold leading-snug text-[#8A705D]">
-                {hint.sub}
-              </span>
-            </span>
-          </motion.button>
+          />
         </div>
 
         {/* 三个大号数字卡片 */}
@@ -196,7 +189,7 @@ export function NumberHunt() {
                 }
                 transition={{ duration: 0.4 }}
                 onClick={() => handleChoice(num)}
-                className={`flex min-h-[150px] sm:min-h-[190px] items-center justify-center rounded-[2rem] border-b-[8px] text-[72px] sm:text-[96px] font-black shadow-lg ${
+                className={`flex min-h-[150px] sm:min-h-[190px] items-center justify-center rounded-3xl border-b-[8px] text-[72px] sm:text-[96px] font-black shadow-lg ${
                   CARD_STYLES[idx % CARD_STYLES.length]
                 }`}
               >
