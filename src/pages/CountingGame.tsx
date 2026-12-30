@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import { RotateCcw } from 'lucide-react';
 import { GardenLayout } from '../components/GardenLayout';
@@ -7,6 +7,7 @@ import { Celebration } from '../components/Celebration';
 import { getLessonById, NUMBER_LESSONS } from '../data/numbers';
 import { audioService } from '../services/audioService';
 import { useAppStore } from '../stores/useAppStore';
+import { bilingual } from '../utils/bilingual';
 
 function pickRandomTarget(max: number, exclude?: number): number {
   const pool: number[] = [];
@@ -33,6 +34,40 @@ export function CountingGame() {
 
   const lesson = getLessonById(targetNum);
 
+  const guide = finished
+    ? bilingual(
+        preferredLanguage,
+        `太棒了！一共有 ${targetNum} ${lesson.object.unitZh}${lesson.object.nameZh}！`,
+        `Great job! ${lesson.enPhrase}!`
+      )
+    : bilingual(
+        preferredLanguage,
+        `点一点${lesson.object.nameZh}，看看有几个？`,
+        `Tap each ${lesson.object.nameEnSingular} to count!`
+      );
+
+  const timersRef = useRef<number[]>([]);
+  const mountedRef = useRef(true);
+  /** 每换一组数字就自增，用于丢弃上一组遗留的异步播报 */
+  const roundTokenRef = useRef(0);
+
+  const schedule = useCallback((fn: () => void, delay: number) => {
+    const id = window.setTimeout(() => {
+      timersRef.current = timersRef.current.filter((t) => t !== id);
+      fn();
+    }, delay);
+    timersRef.current.push(id);
+  }, []);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      timersRef.current.forEach((id) => window.clearTimeout(id));
+      timersRef.current = [];
+    };
+  }, []);
+
   const startRound = useCallback(
     (nextNum?: number) => {
       const chosen = nextNum ?? pickRandomTarget(difficultyMax, targetNum);
@@ -45,6 +80,7 @@ export function CountingGame() {
   );
 
   useEffect(() => {
+    roundTokenRef.current += 1;
     const l = getLessonById(targetNum);
     if (preferredLanguage === 'en-US') {
       audioService.playVoice(`Let's count the ${l.object.nameEnPlural}!`, 'en-US');
@@ -71,26 +107,31 @@ export function CountingGame() {
     audioService.playEffect('pop');
 
     const countLesson = NUMBER_LESSONS[nextCount - 1];
-    if (preferredLanguage === 'en-US') {
-      audioService.playVoice(countLesson.en, 'en-US', countLesson.enAudio);
-    } else {
-      audioService.playVoice(countLesson.zh, 'zh-CN', countLesson.zhAudio);
-    }
+    const spoken =
+      preferredLanguage === 'en-US'
+        ? audioService.playVoice(countLesson.en, 'en-US', countLesson.enAudio)
+        : audioService.playVoice(countLesson.zh, 'zh-CN', countLesson.zhAudio);
 
     if (nextCount === targetNum) {
       setFinished(true);
       recordCounting(targetNum);
-      setTimeout(() => {
-        audioService.playEffect('celebrate');
-        if (preferredLanguage === 'en-US') {
-          audioService.playVoice(`Great job! ${lesson.enPhrase}!`, 'en-US');
-        } else {
-          audioService.playVoice(
-            `太棒了！一共有${lesson.zh}${lesson.object.unitZh}${lesson.object.nameZh}！`,
-            'zh-CN'
-          );
-        }
-      }, 600);
+      const token = roundTokenRef.current;
+      // 等最后一个数字完整念完再播庆祝语，避免「三」还没念完就被「太棒了…」掐断
+      void spoken.then(() => {
+        if (!mountedRef.current || token !== roundTokenRef.current) return;
+        schedule(() => {
+          if (!mountedRef.current || token !== roundTokenRef.current) return;
+          audioService.playEffect('celebrate');
+          if (preferredLanguage === 'en-US') {
+            audioService.playVoice(`Great job! ${lesson.enPhrase}!`, 'en-US');
+          } else {
+            audioService.playVoice(
+              `太棒了！一共有${lesson.zh}${lesson.object.unitZh}${lesson.object.nameZh}！`,
+              'zh-CN'
+            );
+          }
+        }, 300);
+      });
     }
   };
 
@@ -111,12 +152,10 @@ export function CountingGame() {
           <BearGuide mood={finished ? 'clap' : 'idle'} size={64} />
           <div className="text-left">
             <p className="text-lg font-extrabold text-[#4F3A2B] sm:text-xl">
-              {finished
-                ? `太棒了！一共有 ${targetNum} ${lesson.object.unitZh}${lesson.object.nameZh}！`
-                : `点一点${lesson.object.nameZh}，看看有几个？`}
+              {guide.main}
             </p>
             <p className="text-xs font-bold text-[#8A705D] sm:text-sm">
-              {finished ? lesson.enPhrase : `Tap each ${lesson.object.nameEnSingular} to count!`}
+              {guide.sub}
             </p>
           </div>
         </div>

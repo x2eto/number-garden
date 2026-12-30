@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import { Volume2 } from 'lucide-react';
 import { GardenLayout } from '../components/GardenLayout';
@@ -7,6 +7,7 @@ import { Celebration } from '../components/Celebration';
 import { getLessonById } from '../data/numbers';
 import { audioService } from '../services/audioService';
 import { useAppStore } from '../stores/useAppStore';
+import { bilingual } from '../utils/bilingual';
 
 interface HuntRound {
   target: number;
@@ -40,11 +41,53 @@ export function NumberHunt() {
 
   const [round, setRound] = useState<HuntRound>(() => createRound(difficultyMax));
   const [bearMood, setBearMood] = useState<BearMood>('idle');
-  const [hintText, setHintText] = useState('听一听小熊在找哪个数字？');
+  const [status, setStatus] = useState<'prompt' | 'correct' | 'wrong'>('prompt');
   const [shakingId, setShakingId] = useState<number | null>(null);
   const [solved, setSolved] = useState(false);
 
   const targetLesson = getLessonById(round.target);
+
+  const hint = (() => {
+    if (status === 'correct') {
+      return bilingual(
+        preferredLanguage,
+        `答对啦！这就是数字 ${round.target}！`,
+        `Awesome! That is ${targetLesson.en}!`
+      );
+    }
+    if (status === 'wrong') {
+      return bilingual(
+        preferredLanguage,
+        '我们再听一次吧，找找看！',
+        `Let's listen again! Find number ${targetLesson.en}.`
+      );
+    }
+    return bilingual(
+      preferredLanguage,
+      `宝宝，请找到数字 ${round.target}！`,
+      `Baby, can you find number ${targetLesson.en}?`
+    );
+  })();
+
+  const timersRef = useRef<number[]>([]);
+  const mountedRef = useRef(true);
+
+  const schedule = useCallback((fn: () => void, delay: number) => {
+    const id = window.setTimeout(() => {
+      timersRef.current = timersRef.current.filter((t) => t !== id);
+      fn();
+    }, delay);
+    timersRef.current.push(id);
+  }, []);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      timersRef.current.forEach((id) => window.clearTimeout(id));
+      timersRef.current = [];
+    };
+  }, []);
 
   const speakPrompt = useCallback(
     (num: number) => {
@@ -59,7 +102,6 @@ export function NumberHunt() {
   );
 
   useEffect(() => {
-    setHintText(`宝宝，请找到数字 ${round.target}！`);
     speakPrompt(round.target);
   }, [round, speakPrompt]);
 
@@ -69,28 +111,40 @@ export function NumberHunt() {
     if (choice === round.target) {
       setSolved(true);
       setBearMood('clap');
-      setHintText(`答对啦！这就是数字 ${round.target}！`);
+      setStatus('correct');
       recordMatchAttempt(round.target, true);
       audioService.playEffect('correct');
-      setTimeout(() => {
-        if (preferredLanguage === 'en-US') {
-          audioService.playVoice(`Awesome! That is ${targetLesson.en}!`, 'en-US');
-        } else {
-          audioService.playVoice(`太棒了！这就是数字${targetLesson.zh}！`, 'zh-CN');
-        }
-      }, 280);
 
-      setTimeout(() => {
-        setSolved(false);
-        setBearMood('idle');
-        setRound((prev) => createRound(difficultyMax, prev.target));
-      }, 1900);
+      // 先等音效响一下，再播报庆祝语；等庆祝语完整播完后再切下一题，
+      // 否则下一题的「请找到数字…」会打断庆祝语音，导致播报不完整
+      schedule(() => {
+        const spoken =
+          preferredLanguage === 'en-US'
+            ? audioService.playVoice(`Awesome! That is ${targetLesson.en}!`, 'en-US')
+            : audioService.playVoice(`太棒了！这就是数字${targetLesson.zh}！`, 'zh-CN');
+        void spoken.then(() => {
+          if (!mountedRef.current) return;
+          const waitThenNextRound = () => {
+            if (!mountedRef.current) return;
+            // 宝宝主动点小喇叭重听时，等这次播报结束再切下一题，避免把重听语音掐断
+            if (audioService.isSpeaking) {
+              schedule(waitThenNextRound, 300);
+              return;
+            }
+            setSolved(false);
+            setBearMood('idle');
+            setStatus('prompt');
+            setRound((prev) => createRound(difficultyMax, prev.target));
+          };
+          schedule(waitThenNextRound, 800);
+        });
+      }, 280);
     } else {
       // 无红色叉号、无惩罚，温柔提示再听一次
       setShakingId(choice);
       recordMatchAttempt(round.target, false);
       audioService.playEffect('tryAgain');
-      setHintText('我们再听一次吧，找找看！');
+      setStatus('wrong');
       if (preferredLanguage === 'en-US') {
         audioService.playVoice(
           `Let's listen again! Find number ${targetLesson.en}.`,
@@ -99,7 +153,7 @@ export function NumberHunt() {
       } else {
         audioService.playVoice(`我们再听一次吧，找数字${targetLesson.zh}！`, 'zh-CN');
       }
-      setTimeout(() => setShakingId(null), 500);
+      schedule(() => setShakingId(null), 500);
     }
   };
 
@@ -122,10 +176,15 @@ export function NumberHunt() {
               audioService.playEffect('click');
               speakPrompt(round.target);
             }}
-            className="flex items-center gap-2.5 rounded-3xl bg-white/95 px-6 py-3.5 text-xl font-extrabold text-[#4F3A2B] shadow-md border-2 border-[#EFE2CE]"
+            className="flex items-center gap-2.5 rounded-3xl bg-white/95 px-6 py-3.5 text-left text-[#4F3A2B] shadow-md border-2 border-[#EFE2CE]"
           >
-            <Volume2 className="h-7 w-7 text-[#FF8A65]" />
-            <span>{hintText}</span>
+            <Volume2 className="h-7 w-7 shrink-0 text-[#FF8A65]" />
+            <span className="flex flex-col">
+              <span className="text-xl font-extrabold leading-snug">{hint.main}</span>
+              <span className="text-xs font-bold leading-snug text-[#8A705D]">
+                {hint.sub}
+              </span>
+            </span>
           </motion.button>
         </div>
 

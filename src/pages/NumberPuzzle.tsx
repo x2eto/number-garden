@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import { RotateCcw } from 'lucide-react';
 import { GardenLayout } from '../components/GardenLayout';
@@ -7,6 +7,7 @@ import { Celebration } from '../components/Celebration';
 import { getLessonById } from '../data/numbers';
 import { audioService } from '../services/audioService';
 import { useAppStore } from '../stores/useAppStore';
+import { bilingual } from '../utils/bilingual';
 
 function getNextPuzzleNum(max: number, exclude?: number): number {
   const pool = Array.from({ length: max }, (_, i) => i + 1).filter(
@@ -28,6 +29,34 @@ export function NumberPuzzle() {
   const lesson = getLessonById(targetNum);
   const completed = topPlaced && bottomPlaced;
 
+  const guide = completed
+    ? bilingual(
+        preferredLanguage,
+        `拼出来啦！是数字 ${targetNum}（${lesson.zhPhrase}）`,
+        `Yay! Number ${lesson.en}! ${lesson.enPhrase}!`
+      )
+    : bilingual(
+        preferredLanguage,
+        `点一点下面的碎片，拼出数字 ${targetNum} 吧！`,
+        `Tap the pieces to build number ${lesson.en}!`
+      );
+
+  const celebrateTimerRef = useRef<number | null>(null);
+  const mountedRef = useRef(true);
+  /** 每换一个拼图就自增，用于丢弃上一题遗留的庆祝播报 */
+  const puzzleTokenRef = useRef(0);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      if (celebrateTimerRef.current !== null) {
+        window.clearTimeout(celebrateTimerRef.current);
+        celebrateTimerRef.current = null;
+      }
+    };
+  }, []);
+
   const handlePlacePiece = (part: 'top' | 'bottom') => {
     audioService.playEffect('pop');
     const nextTop = part === 'top' ? true : topPlaced;
@@ -37,7 +66,13 @@ export function NumberPuzzle() {
     if (part === 'bottom') setBottomPlaced(true);
 
     if (nextTop && nextBottom) {
-      setTimeout(() => {
+      const token = puzzleTokenRef.current;
+      if (celebrateTimerRef.current !== null) {
+        window.clearTimeout(celebrateTimerRef.current);
+      }
+      celebrateTimerRef.current = window.setTimeout(() => {
+        celebrateTimerRef.current = null;
+        if (!mountedRef.current || token !== puzzleTokenRef.current) return;
         audioService.playEffect('celebrate');
         if (preferredLanguage === 'en-US') {
           audioService.playVoice(`Yay! Number ${lesson.en}! ${lesson.enPhrase}!`, 'en-US');
@@ -49,6 +84,12 @@ export function NumberPuzzle() {
   };
 
   const nextPuzzle = () => {
+    puzzleTokenRef.current += 1;
+    if (celebrateTimerRef.current !== null) {
+      window.clearTimeout(celebrateTimerRef.current);
+      celebrateTimerRef.current = null;
+    }
+    audioService.stopVoice();
     audioService.playEffect('click');
     setTargetNum((prev) => getNextPuzzleNum(difficultyMax, prev));
     setTopPlaced(false);
@@ -62,11 +103,14 @@ export function NumberPuzzle() {
       <div className="mx-auto flex h-full w-full max-w-2xl flex-col items-center justify-between py-2">
         <div className="flex items-center gap-3 rounded-3xl bg-white/90 px-5 py-2.5 shadow-sm border-2 border-[#EFE2CE]">
           <BearGuide mood={completed ? 'clap' : 'happy'} size={62} />
-          <p className="text-lg font-extrabold text-[#4F3A2B] sm:text-xl">
-            {completed
-              ? `拼出来啦！是数字 ${targetNum}（${lesson.zhPhrase}）`
-              : `点一点下面的碎片，拼出数字 ${targetNum} 吧！`}
-          </p>
+          <div className="text-left">
+            <p className="text-lg font-extrabold text-[#4F3A2B] sm:text-xl">
+              {guide.main}
+            </p>
+            <p className="text-xs font-bold text-[#8A705D] sm:text-sm">
+              {guide.sub}
+            </p>
+          </div>
         </div>
 
         {/* 拼图目标轮廓框 */}

@@ -11,11 +11,21 @@ class AudioService {
    */
   private preferPreRecorded = false;
 
+  /** 每次发起或停止语音时自增，用于丢弃已经过期的异步回调 */
+  private voiceSession = 0;
+  /** 当前语音结束（播完 / 被打断 / 出错）时调用，用于结算 playVoice 的 Promise */
+  private settleCurrentVoice: (() => void) | null = null;
+
   public setSoundEnabled(enabled: boolean) {
     this.soundEnabled = enabled;
     if (!enabled) {
       this.stopVoice();
     }
+  }
+
+  /** 当前是否有语音正在播报（用于决定能否切换题目而不打断播报） */
+  public get isSpeaking(): boolean {
+    return this.settleCurrentVoice !== null;
   }
 
   /**
@@ -37,7 +47,11 @@ class AudioService {
   }
 
   public stopVoice() {
+    this.voiceSession += 1;
+
     if (this.currentAudio) {
+      this.currentAudio.onended = null;
+      this.currentAudio.onerror = null;
       this.currentAudio.pause();
       this.currentAudio.currentTime = 0;
       this.currentAudio = null;
@@ -45,33 +59,85 @@ class AudioService {
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       window.speechSynthesis.cancel();
     }
+
+    const settle = this.settleCurrentVoice;
+    this.settleCurrentVoice = null;
+    settle?.();
   }
 
-  public playVoice(text: string, lang: VoiceLang, preRecordedUrl?: string) {
-    if (!this.soundEnabled) return;
+  /**
+   * 播放语音（自动打断上一条，保证单语音互斥）。
+   * 返回的 Promise 在语音自然播完、被下一条语音打断、或播放失败时 resolve，
+   * 调用方可借此等待播报结束再切换题目，避免下一句把这一句掐断。
+   */
+  public playVoice(
+    text: string,
+    lang: VoiceLang,
+    preRecordedUrl?: string
+  ): Promise<void> {
+    if (!this.soundEnabled) return Promise.resolve();
     this.unlock();
     this.stopVoice();
 
-    if (this.preferPreRecorded && preRecordedUrl) {
-      const audio = new Audio(preRecordedUrl);
-      this.currentAudio = audio;
-      audio.play().catch(() => {
-        this.speakWithTTS(text, lang);
-      });
+    const session = this.voiceSession;
+
+    return new Promise<void>((resolve) => {
+      let settled = false;
+      let safetyTimer: ReturnType<typeof setTimeout> | undefined;
+
+      const settle = () => {
+        if (settled) return;
+        settled = true;
+        if (safetyTimer !== undefined) clearTimeout(safetyTimer);
+        if (this.settleCurrentVoice === settle) {
+          this.settleCurrentVoice = null;
+        }
+        resolve();
+      };
+      this.settleCurrentVoice = settle;
+
+      // 兜底：部分浏览器（尤其 iOS Safari）可能不触发 onend，按文本长度估算上限
+      const charMs = lang === 'zh-CN' ? 320 : 90;
+      const safetyMs = Math.min(15000, Math.max(2500, text.length * charMs + 2000));
+      safetyTimer = setTimeout(settle, safetyMs);
+
+      if (this.preferPreRecorded && preRecordedUrl) {
+        const audio = new Audio(preRecordedUrl);
+        this.currentAudio = audio;
+        audio.onended = settle;
+        audio.onerror = () => {
+          if (session !== this.voiceSession) return;
+          this.speakWithTTS(text, lang, settle, session);
+        };
+        audio.play().catch(() => {
+          if (session !== this.voiceSession) return;
+          this.speakWithTTS(text, lang, settle, session);
+        });
+        return;
+      }
+
+      this.speakWithTTS(text, lang, settle, session);
+    });
+  }
+
+  private speakWithTTS(
+    text: string,
+    lang: VoiceLang,
+    onFinish: () => void,
+    session: number
+  ) {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+      onFinish();
       return;
     }
 
-    this.speakWithTTS(text, lang);
-  }
-
-  private speakWithTTS(text: string, lang: VoiceLang) {
-    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+    const synth = window.speechSynthesis;
     const utterance = new SpeechSynthesisUtterance(text);
     utterance.lang = lang;
     utterance.rate = lang === 'zh-CN' ? 0.9 : 0.86;
     utterance.pitch = 1.1;
 
-    const voices = window.speechSynthesis.getVoices();
+    const voices = synth.getVoices();
     const matched = voices.find((v) =>
       v.lang.toLowerCase().startsWith(lang.toLowerCase().slice(0, 2))
     );
@@ -79,7 +145,14 @@ class AudioService {
       utterance.voice = matched;
     }
 
-    window.speechSynthesis.speak(utterance);
+    utterance.onend = onFinish;
+    utterance.onerror = onFinish;
+
+    // Chrome 在 cancel() 之后同步 speak() 偶尔会吞掉新语音，延后一拍再播
+    setTimeout(() => {
+      if (session !== this.voiceSession) return;
+      synth.speak(utterance);
+    }, 30);
   }
 
   /**
