@@ -55,6 +55,8 @@
 - 音频播放必须统一通过全局单例 `audioService` 调用，**严禁**在组件中直接实例化 `new Audio()` 或直接调用 `window.speechSynthesis.speak()`。
 - **单语音互斥原则**：`audioService.playVoice()` 会自动停止上一条正在播放的语音，避免双语或连点造成声音重叠。
 - **React StrictMode 注意事项**：在 `useEffect` 中触发引导语音时，避免无条件重复叠音；用户主动点击触发的语音优先级最高，并应在点击回调中确保已调用 `audioService.unlock()` 解锁移动端 `AudioContext`。
+- **语音文案与预录音频统一由 `src/data/voiceLines.ts` 管理**：所有 `playVoice` 调用必须传入对应的 `line.clip`，严禁拿「数字单词」录音去播整句。预录音频位于 `public/assets/audio/{zh-CN,en-US}/`，由 `node scripts/generate-audio.mjs`（依赖 `edge-tts`，可用 `EDGE_TTS` 指定可执行文件，`--force` 全量重生成）产出；文件缺失或加载失败时 `audioService` 自动回退 Web Speech API。
+- **新增语音句子时**：先在 `voiceLines.ts` 增加对应函数并加入 `getAllVoiceClips()`，再重新运行生成脚本，保证 App、生成脚本与离线缓存一致。
 - **语言默认规则**：默认优先中文（除非家长设置 `preferredLanguage === 'en-US'`），在「认识数字」页中英文按钮各自独立触发，不同时混播。
 
 ### 3.3 状态与本地存储 (`src/stores/useAppStore.ts`)

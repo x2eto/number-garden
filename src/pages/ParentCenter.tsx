@@ -19,7 +19,7 @@ export function ParentCenter() {
 
   return (
     <GardenLayout title="家长中心">
-      <div className="mx-auto flex h-full w-full max-w-2xl flex-col gap-4 overflow-y-auto py-2 pr-1">
+      <div className="mx-auto flex h-full w-full max-w-2xl flex-col gap-4 overflow-y-auto pt-2 pr-1 pb-10">
         {/* 学习设置卡片 */}
         <section className="rounded-3xl bg-white/95 p-5 shadow-sm border-2 border-[#EFE2CE]">
           <h2 className="text-lg font-extrabold text-[#4F3A2B]">启蒙设置</h2>
@@ -27,8 +27,8 @@ export function ParentCenter() {
             {/* 首选引导语言 */}
             <div className="flex items-center justify-between gap-2">
               <div className="min-w-0">
-                <p className="whitespace-nowrap font-bold text-[#4F3A2B]">默认引导语音</p>
-                <p className="whitespace-nowrap text-xs text-[#8A705D]">游戏默认语音</p>
+                <p className="whitespace-nowrap font-bold text-[#4F3A2B]">小熊引导语音</p>
+                <p className="text-xs text-[#8A705D]">语音与气泡主文字</p>
               </div>
               <div className="flex shrink-0 rounded-full bg-[#F5EDE2] p-1">
                 {(['zh-CN', 'en-US'] as const).map((lang) => (
@@ -181,7 +181,7 @@ export function ParentCenter() {
         </section>
 
         {/* 辅助测试与数据重置 */}
-        <section className="flex flex-wrap items-center justify-between gap-3 pb-4">
+        <section className="flex flex-wrap items-center justify-between gap-3">
           <button
             type="button"
             onClick={triggerSleepMode}

@@ -1,15 +1,22 @@
 export type VoiceLang = 'zh-CN' | 'en-US';
 export type SoundEffectType = 'click' | 'pop' | 'correct' | 'celebrate' | 'tryAgain';
 
+/** 2 个采样的静音 WAV，用于在用户手势内“解锁”iOS 的共享音频元素 */
+const SILENT_WAV =
+  'data:audio/wav;base64,UklGRiYAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQIAAACAgA==';
+
 class AudioService {
   private ctx: AudioContext | null = null;
+  /** 全局共享的语音播放器：首次在用户手势内播放静音后，后续异步 play() 才能被 iOS 放行 */
+  private player: HTMLAudioElement | null = null;
+  private playerPrimed = false;
   private currentAudio: HTMLAudioElement | null = null;
   private soundEnabled = true;
   /**
-   * 正式版放置真人录音 .mp3 后，可将此开关设为 true，
-   * 会优先播放静态音频，加载失败时自动回退至 Web Speech API。
+   * 优先播放 public/assets/audio 下的预录神经语音（由 scripts/generate-audio.mjs 生成），
+   * 音频缺失或加载失败时自动回退至 Web Speech API。
    */
-  private preferPreRecorded = false;
+  private preferPreRecorded = true;
 
   /** 每次发起或停止语音时自增，用于丢弃已经过期的异步回调 */
   private voiceSession = 0;
@@ -28,8 +35,17 @@ class AudioService {
     return this.settleCurrentVoice !== null;
   }
 
+  private getPlayer(): HTMLAudioElement {
+    if (!this.player) {
+      const audio = new Audio();
+      audio.preload = 'auto';
+      this.player = audio;
+    }
+    return this.player;
+  }
+
   /**
-   * 在用户首次触摸屏幕时解锁移动端浏览器的 AudioContext
+   * 在用户首次触摸屏幕时解锁移动端浏览器的 AudioContext 与音频元素
    */
   public unlock() {
     if (typeof window === 'undefined') return;
@@ -44,6 +60,19 @@ class AudioService {
     if (this.ctx && this.ctx.state === 'suspended') {
       this.ctx.resume().catch(() => {});
     }
+
+    if (!this.playerPrimed) {
+      const audio = this.getPlayer();
+      audio.src = SILENT_WAV;
+      this.playerPrimed = true;
+      audio.play().catch((error: unknown) => {
+        // 首次调用不在用户手势内会被自动播放策略拦下，重置标记以便下次手势重试；
+        // 切换真实语音导致的 AbortError 不算失败，避免把已解锁状态误判为未解锁
+        if (error instanceof DOMException && error.name === 'NotAllowedError') {
+          this.playerPrimed = false;
+        }
+      });
+    }
   }
 
   public stopVoice() {
@@ -52,8 +81,13 @@ class AudioService {
     if (this.currentAudio) {
       this.currentAudio.onended = null;
       this.currentAudio.onerror = null;
+      this.currentAudio.onloadedmetadata = null;
       this.currentAudio.pause();
-      this.currentAudio.currentTime = 0;
+      try {
+        this.currentAudio.currentTime = 0;
+      } catch {
+        // 忽略尚未加载出元数据时的 currentTime 赋值异常
+      }
       this.currentAudio = null;
     }
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
@@ -85,10 +119,18 @@ class AudioService {
       let settled = false;
       let safetyTimer: ReturnType<typeof setTimeout> | undefined;
 
+      const armSafety = (ms: number) => {
+        if (safetyTimer !== undefined) clearTimeout(safetyTimer);
+        safetyTimer = setTimeout(settle, ms);
+      };
+
       const settle = () => {
         if (settled) return;
         settled = true;
         if (safetyTimer !== undefined) clearTimeout(safetyTimer);
+        if (this.currentAudio) {
+          this.currentAudio.onloadedmetadata = null;
+        }
         if (this.settleCurrentVoice === settle) {
           this.settleCurrentVoice = null;
         }
@@ -98,19 +140,30 @@ class AudioService {
 
       // 兜底：部分浏览器（尤其 iOS Safari）可能不触发 onend，按文本长度估算上限
       const charMs = lang === 'zh-CN' ? 320 : 90;
-      const safetyMs = Math.min(15000, Math.max(2500, text.length * charMs + 2000));
-      safetyTimer = setTimeout(settle, safetyMs);
+      armSafety(Math.min(15000, Math.max(2500, text.length * charMs + 2000)));
 
       if (this.preferPreRecorded && preRecordedUrl) {
-        const audio = new Audio(preRecordedUrl);
+        const audio = this.getPlayer();
         this.currentAudio = audio;
+        audio.onloadedmetadata = () => {
+          if (settled || session !== this.voiceSession) return;
+          if (Number.isFinite(audio.duration) && audio.duration > 0) {
+            armSafety(audio.duration * 1000 + 2500);
+          }
+        };
         audio.onended = settle;
         audio.onerror = () => {
-          if (session !== this.voiceSession) return;
+          if (settled || session !== this.voiceSession) return;
           this.speakWithTTS(text, lang, settle, session);
         };
+        audio.src = preRecordedUrl;
+        try {
+          audio.currentTime = 0;
+        } catch {
+          // 忽略元数据未就绪时的赋值异常
+        }
         audio.play().catch(() => {
-          if (session !== this.voiceSession) return;
+          if (settled || session !== this.voiceSession) return;
           this.speakWithTTS(text, lang, settle, session);
         });
         return;
@@ -132,27 +185,52 @@ class AudioService {
     }
 
     const synth = window.speechSynthesis;
-    const utterance = new SpeechSynthesisUtterance(text);
-    utterance.lang = lang;
-    utterance.rate = lang === 'zh-CN' ? 0.9 : 0.86;
-    utterance.pitch = 1.1;
 
-    const voices = synth.getVoices();
-    const matched = voices.find((v) =>
-      v.lang.toLowerCase().startsWith(lang.toLowerCase().slice(0, 2))
-    );
-    if (matched) {
-      utterance.voice = matched;
+    const speakNow = () => {
+      if (session !== this.voiceSession) return;
+
+      const utterance = new SpeechSynthesisUtterance(text);
+      utterance.lang = lang;
+      utterance.rate = lang === 'zh-CN' ? 0.9 : 0.86;
+      utterance.pitch = 1.1;
+
+      const voices = synth.getVoices();
+      const target = lang.toLowerCase();
+      const matched =
+        voices.find((v) => v.lang.toLowerCase() === target) ??
+        voices.find((v) => v.lang.toLowerCase().startsWith(target.slice(0, 2)));
+      if (matched) {
+        utterance.voice = matched;
+      }
+
+      utterance.onend = onFinish;
+      utterance.onerror = onFinish;
+
+      // Chrome 在 cancel() 之后同步 speak() 偶尔会吞掉新语音，延后一拍再播
+      setTimeout(() => {
+        if (session !== this.voiceSession) return;
+        if (synth.paused) {
+          synth.resume();
+        }
+        synth.speak(utterance);
+      }, 30);
+    };
+
+    // 部分浏览器首次进入时 getVoices() 仍为空，需等 voiceschanged 或短暂轮询后再播报
+    if (synth.getVoices().length > 0) {
+      speakNow();
+      return;
     }
 
-    utterance.onend = onFinish;
-    utterance.onerror = onFinish;
-
-    // Chrome 在 cancel() 之后同步 speak() 偶尔会吞掉新语音，延后一拍再播
-    setTimeout(() => {
-      if (session !== this.voiceSession) return;
-      synth.speak(utterance);
-    }, 30);
+    let started = false;
+    const startOnce = () => {
+      if (started) return;
+      started = true;
+      synth.removeEventListener('voiceschanged', startOnce);
+      speakNow();
+    };
+    synth.addEventListener('voiceschanged', startOnce);
+    setTimeout(startOnce, 800);
   }
 
   /**

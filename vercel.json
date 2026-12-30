@@ -1,0 +1,9 @@
+{
+  "rewrites": [
+    { "source": "/learn", "destination": "/index.html" },
+    { "source": "/counting", "destination": "/index.html" },
+    { "source": "/find", "destination": "/index.html" },
+    { "source": "/puzzle", "destination": "/index.html" },
+    { "source": "/parent", "destination": "/index.html" }
+  ]
+}

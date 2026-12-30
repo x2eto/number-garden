@@ -1,10 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { motion } from 'motion/react';
+import { AnimatePresence, motion } from 'motion/react';
 import { RotateCcw } from 'lucide-react';
 import { GardenLayout } from '../components/GardenLayout';
 import { BearGuide, GardenObjectIcon } from '../components/GardenIllustrations';
 import { Celebration } from '../components/Celebration';
-import { getLessonById, NUMBER_LESSONS } from '../data/numbers';
+import { getLessonById } from '../data/numbers';
+import {
+  countingDoneLine,
+  countingIntroLine,
+  numberWordLine,
+} from '../data/voiceLines';
 import { audioService } from '../services/audioService';
 import { useAppStore } from '../stores/useAppStore';
 import { bilingual } from '../utils/bilingual';
@@ -81,12 +86,8 @@ export function CountingGame() {
 
   useEffect(() => {
     roundTokenRef.current += 1;
-    const l = getLessonById(targetNum);
-    if (preferredLanguage === 'en-US') {
-      audioService.playVoice(`Let's count the ${l.object.nameEnPlural}!`, 'en-US');
-    } else {
-      audioService.playVoice(`${l.object.nameZh}出来玩啦，我们一起数一数吧！`, 'zh-CN');
-    }
+    const intro = countingIntroLine(targetNum, preferredLanguage);
+    audioService.playVoice(intro.text, preferredLanguage, intro.clip);
   }, [targetNum, preferredLanguage]);
 
   const handleTapItem = (idx: number) => {
@@ -106,11 +107,12 @@ export function CountingGame() {
     setCurrentCount(nextCount);
     audioService.playEffect('pop');
 
-    const countLesson = NUMBER_LESSONS[nextCount - 1];
-    const spoken =
-      preferredLanguage === 'en-US'
-        ? audioService.playVoice(countLesson.en, 'en-US', countLesson.enAudio)
-        : audioService.playVoice(countLesson.zh, 'zh-CN', countLesson.zhAudio);
+    const countLine = numberWordLine(nextCount, preferredLanguage);
+    const spoken = audioService.playVoice(
+      countLine.text,
+      preferredLanguage,
+      countLine.clip
+    );
 
     if (nextCount === targetNum) {
       setFinished(true);
@@ -121,15 +123,9 @@ export function CountingGame() {
         if (!mountedRef.current || token !== roundTokenRef.current) return;
         schedule(() => {
           if (!mountedRef.current || token !== roundTokenRef.current) return;
+          const doneLine = countingDoneLine(targetNum, preferredLanguage);
           audioService.playEffect('celebrate');
-          if (preferredLanguage === 'en-US') {
-            audioService.playVoice(`Great job! ${lesson.enPhrase}!`, 'en-US');
-          } else {
-            audioService.playVoice(
-              `太棒了！一共有${lesson.zh}${lesson.object.unitZh}${lesson.object.nameZh}！`,
-              'zh-CN'
-            );
-          }
+          audioService.playVoice(doneLine.text, preferredLanguage, doneLine.clip);
         }, 300);
       });
     }
@@ -161,7 +157,7 @@ export function CountingGame() {
         </div>
 
         {/* 安全不重叠的数数舞台 */}
-        <div className="flex w-full flex-1 items-center justify-center">
+        <div className="relative flex w-full flex-1 items-center justify-center">
           <div className="flex max-w-xl flex-wrap items-center justify-center gap-4 sm:gap-6 rounded-[2.5rem] bg-[#E8F6E3]/80 p-6 shadow-inner border-4 border-white/80">
             {countedOrder.map((badgeNum, idx) => {
               const isCounted = badgeNum !== null;
@@ -205,6 +201,31 @@ export function CountingGame() {
               );
             })}
           </div>
+
+          {/* 数完后的数字符号强化：把“点出来的数量”和“数字的长相”强绑定 */}
+          <AnimatePresence>
+            {finished && (
+              <motion.div
+                initial={{ scale: 0.3, opacity: 0, y: 18 }}
+                animate={{ scale: 1, opacity: 1, y: 0 }}
+                exit={{ scale: 0.5, opacity: 0 }}
+                transition={{ type: 'spring', stiffness: 300, damping: 16 }}
+                className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center"
+              >
+                <div className="flex flex-col items-center rounded-[2rem] border-4 border-[#FFE28A] bg-white px-7 py-3 shadow-xl">
+                  <span
+                    style={{ color: lesson.accentColor }}
+                    className="text-[84px] font-black leading-none sm:text-[104px]"
+                  >
+                    {lesson.id}
+                  </span>
+                  <span className="mt-1 text-lg font-extrabold text-[#4F3A2B] sm:text-xl">
+                    {lesson.zh} · {lesson.en}
+                  </span>
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
         </div>
 
         {/* 底部操作区 */}

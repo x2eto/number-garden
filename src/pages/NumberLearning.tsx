@@ -1,42 +1,60 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { ChevronLeft, ChevronRight, Volume2 } from 'lucide-react';
 import { GardenLayout } from '../components/GardenLayout';
 import { GardenObjectIcon } from '../components/GardenIllustrations';
 import { getLessonById, NUMBER_LESSONS } from '../data/numbers';
+import {
+  learnNumberLine,
+  learnSentenceLine,
+  numberWordLine,
+} from '../data/voiceLines';
 import { audioService } from '../services/audioService';
 import { useAppStore } from '../stores/useAppStore';
+
+const SWIPE_DISTANCE = 60;
+const SWIPE_VELOCITY = 500;
 
 export function NumberLearning() {
   const [currentId, setCurrentId] = useState(1);
   const [bouncedIdx, setBouncedIdx] = useState<number | null>(null);
   const recordExposure = useAppStore((s) => s.recordExposure);
+  const preferredLanguage = useAppStore((s) => s.settings.preferredLanguage);
   const lesson = getLessonById(currentId);
+  /** 刚刚发生过滑动手势时，屏蔽紧随其后的子元素点击，避免滑页时误触发朗读 */
+  const draggingRef = useRef(false);
 
   useEffect(() => {
     recordExposure(currentId);
   }, [currentId, recordExposure]);
 
   const playZhNumber = () => {
+    if (draggingRef.current) return;
+    const line = learnNumberLine(lesson.id);
     audioService.playEffect('pop');
-    audioService.playVoice(`数字${lesson.zh}`, 'zh-CN', lesson.zhAudio);
+    audioService.playVoice(line.text, 'zh-CN', line.clip);
   };
 
   const playZhSentence = () => {
+    if (draggingRef.current) return;
+    const line = learnSentenceLine(lesson.id, 'zh-CN');
     audioService.playEffect('click');
-    audioService.playVoice(`${lesson.zh}，${lesson.zhPhrase}`, 'zh-CN', lesson.zhAudio);
+    audioService.playVoice(line.text, 'zh-CN', line.clip);
   };
 
   const playEnSentence = () => {
+    if (draggingRef.current) return;
+    const line = learnSentenceLine(lesson.id, 'en-US');
     audioService.playEffect('click');
-    audioService.playVoice(`${lesson.en}! ${lesson.enPhrase}`, 'en-US', lesson.enAudio);
+    audioService.playVoice(line.text, 'en-US', line.clip);
   };
 
   const handleTapObject = (index: number) => {
+    if (draggingRef.current) return;
     setBouncedIdx(index);
     audioService.playEffect('pop');
-    const countWord = NUMBER_LESSONS[index]?.zh ?? String(index + 1);
-    audioService.playVoice(countWord, 'zh-CN');
+    const line = numberWordLine(index + 1, preferredLanguage);
+    audioService.playVoice(line.text, preferredLanguage, line.clip);
     setTimeout(() => setBouncedIdx(null), 450);
   };
 
@@ -81,7 +99,7 @@ export function NumberLearning() {
           ))}
         </div>
 
-        {/* 核心数字与双语卡片 */}
+        {/* 核心数字与双语卡片（可左右滑动翻页） */}
         <AnimatePresence mode="wait">
           <motion.div
             key={lesson.id}
@@ -89,6 +107,25 @@ export function NumberLearning() {
             animate={{ opacity: 1, scale: 1 }}
             exit={{ opacity: 0, scale: 0.94 }}
             transition={{ duration: 0.2 }}
+            drag="x"
+            dragConstraints={{ left: 0, right: 0 }}
+            dragElastic={0.16}
+            dragTransition={{ bounceStiffness: 480, bounceDamping: 32 }}
+            onDragStart={() => {
+              draggingRef.current = true;
+            }}
+            onDragEnd={(_, info) => {
+              const swipe = info.offset.x;
+              const velocity = info.velocity.x;
+              window.setTimeout(() => {
+                draggingRef.current = false;
+              }, 80);
+              if (swipe <= -SWIPE_DISTANCE || velocity <= -SWIPE_VELOCITY) {
+                goNext();
+              } else if (swipe >= SWIPE_DISTANCE || velocity >= SWIPE_VELOCITY) {
+                goPrev();
+              }
+            }}
             className="flex w-full flex-1 flex-col items-center justify-evenly rounded-[2.2rem] bg-white/90 p-4 shadow-md border-4 border-white my-2"
           >
             {/* 大数字 + 双语 */}
@@ -176,7 +213,7 @@ export function NumberLearning() {
           </motion.button>
 
           <span className="hidden text-sm font-bold text-[#8A705D] sm:inline">
-            点一点数字或小动物试试看！
+            点一点数字，或左右滑动翻页！
           </span>
 
           <motion.button

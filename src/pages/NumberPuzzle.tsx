@@ -5,6 +5,7 @@ import { GardenLayout } from '../components/GardenLayout';
 import { BearGuide, GardenObjectIcon } from '../components/GardenIllustrations';
 import { Celebration } from '../components/Celebration';
 import { getLessonById } from '../data/numbers';
+import { puzzleDoneLine, puzzlePromptLine } from '../data/voiceLines';
 import { audioService } from '../services/audioService';
 import { useAppStore } from '../stores/useAppStore';
 import { bilingual } from '../utils/bilingual';
@@ -57,6 +58,11 @@ export function NumberPuzzle() {
     };
   }, []);
 
+  useEffect(() => {
+    const line = puzzlePromptLine(targetNum, preferredLanguage);
+    audioService.playVoice(line.text, preferredLanguage, line.clip);
+  }, [targetNum, preferredLanguage]);
+
   const handlePlacePiece = (part: 'top' | 'bottom') => {
     audioService.playEffect('pop');
     const nextTop = part === 'top' ? true : topPlaced;
@@ -73,12 +79,9 @@ export function NumberPuzzle() {
       celebrateTimerRef.current = window.setTimeout(() => {
         celebrateTimerRef.current = null;
         if (!mountedRef.current || token !== puzzleTokenRef.current) return;
+        const line = puzzleDoneLine(targetNum, preferredLanguage);
         audioService.playEffect('celebrate');
-        if (preferredLanguage === 'en-US') {
-          audioService.playVoice(`Yay! Number ${lesson.en}! ${lesson.enPhrase}!`, 'en-US');
-        } else {
-          audioService.playVoice(`拼好啦！这是数字${lesson.zh}，${lesson.zhPhrase}！`, 'zh-CN');
-        }
+        audioService.playVoice(line.text, preferredLanguage, line.clip);
       }, 220);
     }
   };

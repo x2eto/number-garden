@@ -12,6 +12,7 @@ import { audioService } from './services/audioService';
 function AppLifecycle() {
   const location = useLocation();
   const soundEnabled = useAppStore((s) => s.settings.soundEnabled);
+  const preferredLanguage = useAppStore((s) => s.settings.preferredLanguage);
   const isSleeping = useAppStore((s) => s.isSleeping);
   const tickActiveSecond = useAppStore((s) => s.tickActiveSecond);
 
@@ -19,6 +20,11 @@ function AppLifecycle() {
   useEffect(() => {
     audioService.setSoundEnabled(soundEnabled);
   }, [soundEnabled]);
+
+  // 同步文档语言标记，便于读屏与浏览器识别
+  useEffect(() => {
+    document.documentElement.lang = preferredLanguage;
+  }, [preferredLanguage]);
 
   // 使用时长计时器（仅宝宝游玩页面计时，家长中心不计时）
   useEffect(() => {

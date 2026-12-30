@@ -110,6 +110,94 @@ export function BearGuide({
   );
 }
 
+export type GameEntryKind = 'learn' | 'counting' | 'find' | 'puzzle';
+
+/** 首页四个游戏入口的“玩法预览”插画：宝宝不识字也能凭画面猜出玩法 */
+export function GameEntryArt({ kind }: { kind: GameEntryKind }) {
+  if (kind === 'learn') {
+    return (
+      <svg viewBox="0 0 124 56" className="h-full w-full" aria-hidden="true">
+        <g
+          fontFamily="'Nunito', 'PingFang SC', 'Microsoft YaHei', sans-serif"
+          fontWeight="900"
+          textAnchor="middle"
+        >
+          <text x="26" y="43" fontSize="40" fill="#FF8A65" transform="rotate(-10 26 30)">
+            1
+          </text>
+          <text x="62" y="41" fontSize="44" fill="#F59E0B" transform="rotate(5 62 28)">
+            2
+          </text>
+          <text x="98" y="43" fontSize="40" fill="#2E9BD6" transform="rotate(-6 98 30)">
+            3
+          </text>
+        </g>
+      </svg>
+    );
+  }
+
+  if (kind === 'counting') {
+    return (
+      <div className="flex h-full items-end justify-center gap-0.5" aria-hidden="true">
+        <div className="h-12 w-12 -scale-x-100">
+          <GardenObjectIcon type="duck" />
+        </div>
+        <div className="h-12 w-12">
+          <GardenObjectIcon type="duck" />
+        </div>
+      </div>
+    );
+  }
+
+  if (kind === 'find') {
+    return (
+      <svg viewBox="0 0 124 56" className="h-full w-full" aria-hidden="true">
+        <circle cx="26" cy="15" r="9" fill="#D5955E" />
+        <circle cx="26" cy="15" r="4.5" fill="#F6C9A3" />
+        <circle cx="52" cy="13" r="9" fill="#D5955E" />
+        <circle cx="52" cy="13" r="4.5" fill="#F6C9A3" />
+        <circle cx="39" cy="31" r="21" fill="#DF9E67" />
+        <ellipse cx="39" cy="38" rx="11" ry="8.5" fill="#FFF0DF" />
+        <ellipse cx="39" cy="35" rx="4.2" ry="3" fill="#523724" />
+        <circle cx="30" cy="27" r="3" fill="#4A3222" />
+        <circle cx="48" cy="27" r="3" fill="#4A3222" />
+        <line
+          x1="92"
+          y1="40"
+          x2="110"
+          y2="52"
+          stroke="#9A6B45"
+          strokeWidth="6"
+          strokeLinecap="round"
+        />
+        <circle cx="82" cy="28" r="18" fill="#FFFFFF" stroke="#9A6B45" strokeWidth="4.5" />
+        <text
+          x="82"
+          y="38"
+          textAnchor="middle"
+          fontSize="26"
+          fontWeight="900"
+          fill="#B5541F"
+          fontFamily="'Nunito', 'PingFang SC', sans-serif"
+        >
+          2
+        </text>
+      </svg>
+    );
+  }
+
+  return (
+    <svg viewBox="0 0 124 56" className="h-full w-full" aria-hidden="true">
+      <rect x="26" y="5" width="32" height="32" rx="8" fill="#FFE28A" />
+      <circle cx="59" cy="21" r="8" fill="#FFE28A" />
+      <circle cx="36" cy="15" r="3" fill="#FFF6D6" opacity="0.9" />
+      <rect x="68" y="21" width="32" height="32" rx="8" fill="#FF9EBB" />
+      <circle cx="67" cy="37" r="8" fill="#FF9EBB" />
+      <circle cx="78" cy="31" r="3" fill="#FFD3E0" opacity="0.9" />
+    </svg>
+  );
+}
+
 export function GardenObjectIcon({
   type,
   className = 'w-full h-full',

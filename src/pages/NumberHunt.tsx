@@ -5,6 +5,7 @@ import { GardenLayout } from '../components/GardenLayout';
 import { BearGuide, type BearMood } from '../components/GardenIllustrations';
 import { Celebration } from '../components/Celebration';
 import { getLessonById } from '../data/numbers';
+import { huntLine } from '../data/voiceLines';
 import { audioService } from '../services/audioService';
 import { useAppStore } from '../stores/useAppStore';
 import { bilingual } from '../utils/bilingual';
@@ -91,12 +92,8 @@ export function NumberHunt() {
 
   const speakPrompt = useCallback(
     (num: number) => {
-      const l = getLessonById(num);
-      if (preferredLanguage === 'en-US') {
-        audioService.playVoice(`Baby, can you find number ${l.en}?`, 'en-US');
-      } else {
-        audioService.playVoice(`宝宝，请找到数字${l.zh}！`, 'zh-CN');
-      }
+      const line = huntLine('prompt', num, preferredLanguage);
+      audioService.playVoice(line.text, preferredLanguage, line.clip);
     },
     [preferredLanguage]
   );
@@ -118,10 +115,8 @@ export function NumberHunt() {
       // 先等音效响一下，再播报庆祝语；等庆祝语完整播完后再切下一题，
       // 否则下一题的「请找到数字…」会打断庆祝语音，导致播报不完整
       schedule(() => {
-        const spoken =
-          preferredLanguage === 'en-US'
-            ? audioService.playVoice(`Awesome! That is ${targetLesson.en}!`, 'en-US')
-            : audioService.playVoice(`太棒了！这就是数字${targetLesson.zh}！`, 'zh-CN');
+        const line = huntLine('correct', round.target, preferredLanguage);
+        const spoken = audioService.playVoice(line.text, preferredLanguage, line.clip);
         void spoken.then(() => {
           if (!mountedRef.current) return;
           const waitThenNextRound = () => {
@@ -145,15 +140,9 @@ export function NumberHunt() {
       recordMatchAttempt(round.target, false);
       audioService.playEffect('tryAgain');
       setStatus('wrong');
-      if (preferredLanguage === 'en-US') {
-        audioService.playVoice(
-          `Let's listen again! Find number ${targetLesson.en}.`,
-          'en-US'
-        );
-      } else {
-        audioService.playVoice(`我们再听一次吧，找数字${targetLesson.zh}！`, 'zh-CN');
-      }
       schedule(() => setShakingId(null), 500);
+      const retryLine = huntLine('retry', round.target, preferredLanguage);
+      audioService.playVoice(retryLine.text, preferredLanguage, retryLine.clip);
     }
   };
 
