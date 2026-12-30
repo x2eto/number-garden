@@ -166,11 +166,12 @@ export function GameEntryArt({ kind }: { kind: GameEntryKind }) {
           y1="40"
           x2="110"
           y2="52"
-          stroke="#9A6B45"
+          stroke="#B88A64"
           strokeWidth="6"
           strokeLinecap="round"
         />
-        <circle cx="82" cy="28" r="18" fill="#FFFFFF" stroke="#9A6B45" strokeWidth="4.5" />
+        <circle cx="82" cy="28" r="18" fill="#EDF7FC" stroke="#B88A64" strokeWidth="4.5" />
+        <circle cx="75" cy="20" r="3.2" fill="#FFFFFF" opacity="0.9" />
         <text
           x="82"
           y="38"
